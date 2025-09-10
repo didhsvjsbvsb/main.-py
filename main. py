@@ -1,0 +1,336 @@
+import asyncio
+import aiohttp
+import re
+import json
+import random
+import time
+from urllib.parse import quote
+from telethon import TelegramClient, events, Button
+
+# ===== إعدادات البوت =====
+API_ID = 26667367
+API_HASH = "aa11dd83101742a545d434f92640a60c"
+BOT_TOKEN = "8362616898:AAGdduV4nkw-dz1uuBpOX6Ccnyo"
+
+client = TelegramClient("bot", API_ID, API_HASH).start(bot_token=BOT_TOKEN)
+
+arabic_letters = "ابتثجحخدذرزسشصضطظعغفقكلمنهوي"
+
+prefixes = [
+    "", "ا", "ي", "و", "ال", "اب", "با", "اط", "اك", "اح", "اج", "الح",
+    "وا", "وب", "وي", "ون", "وز", "وف", "عي", "عل", "ام", "م", "ن", "ت",
+    "بـ", "فـ", "سـ", "قـ", "لـ", "د", "ر", "س", "ش", "ص", "ض", "ط", "ظ",
+    "ع", "غ", "ف", "ق", "ك", "ل", "مـ", "نـ", "هـ", "وـ", "يـ", "آ", "أ",
+    "إ", "ؤ", "ئ", "ى", "ة", "بـ", "تـ", "ثـ", "جـ", "حـ", "خـ", "ذ", "ز",
+    "صـ", "ضـ", "فـر", "مـا", "نـو", "سـل", "لـي", "كـو", "عـل", "حـم",
+    "شـر", "تـم", "وـي", "يـا", "اـل", "بـا", "جـو", "خـا", "دـر", "رـي",
+    "سـو", "صـا", "ضـي", "طـا", "ظـل", "عـي", "غـا", "فـو", "قـل", "كـي",
+    "لـو", "مـي", "نـا", "هـا", "وـل", "يـو", "آل", "أم", "إن", "ؤم", "ئل",
+    "ىـ", "ةـ", "سـم", "مـن", "تـر", "دـم", "رـا", "عـم", "غـم", "حـي",
+    "خـي", "فـل", "قـم", "كـل", "لـم", "نـي", "هـو", "وـم", "يـن", "بـل",
+    "تـم", "ثـل", "جـم", "حـل", "خـم", "دـل", "رـم", "سـم", "صـل", "ضـم",
+    "طـل", "ظـم",
+    # فواكه، خضار، أسماء شخصية، ألوان، أفعال وكلمات شائعة...
+    "تفاح", "موز", "برتقال", "عنب", "رمان", "فراولة", "خوخ", "كيوي", "ليمون",
+    "أناناس", "بطيخ", "شمام", "تين", "جوافة", "مانجو", "كمثرى", "كرز",
+    "خيار", "طماطم", "جزر", "ملفوف", "قرنبيط", "سبانخ",
+    "محمد", "أحمد", "علي", "خالد", "فاطمة", "سارة", "عبدالله", "مصطفى",
+    "يوسف", "نور", "ريان", "ريم", "مريم", "عمر", "دانية", "سامي", "هدى",
+    "عائشة", "طارق", "هادي", "نادية", "سيلين", "ليلى", "جمال", "مها",
+    "جون", "ديفيد", "آنا", "جيمس", "ماريا", "وليام", "إيما",
+    "أحمر", "أزرق", "أخضر", "أصفر", "أسود", "أبيض", "بنفسجي", "برتقالي",
+    "وردي", "رمادي", "بني", "فيروزي", "تركوازي",
+    "تعلم", "تعليم", "طبخ", "رياضة", "تقنية", "برمجة", "تاريخ",
+    "ثقافة", "فنون", "أخبار", "مجتمع", "علوم", "حيوانات", "سفر", "ترفيه",
+    "موسيقى", "ألعاب", "رحلات", "صحة", "تجميل", "لياقة",
+    "حديث", "قديم", "مباشر", "حصري", "تسجيل", "وثائقي", "كوميدي",
+    "تاريخي", "تعليمي", "مقاطع", "مسلسلات", "أفلام", "مشاهير",
+    "ترفيهي", "تقني", "تطوير", "تحديث", "نقد", "مراجعة", "تجربة",
+    "نور", "زين", "جميل", "شباب", "بنات", "حب", "صداقه", "مرح", "ضحك", "حياة",
+    "قوة", "نجاح", "أمل", "رحمة", "سلام", "سعادة", "فرح", "دموع", "حزن",
+    "صداقة", "حكاية", "قصة", "حوار", "لقاء", "تفكير", "إبداع", "خيال",
+    "مدينة", "قرية", "بحر", "نهر", "جبل", "صحراء", "شمس", "قمر", "نجوم",
+    "رمال", "ورد", "زهور", "شجرة", "غابة", "سماء", "طير", "سمك", "أسد",
+    "نمر", "حصان", "كلب", "قط", "دب", "ذئب", "فهد", "غزال", "سمور",
+    "عنبر", "جريب فروت", "كمثرى", "كرنب", "خس", "بطاطا", "بطاطس", "باذنجان",
+    "فلفل", "ثوم", "بصل", "عدس", "حمص", "فول", "رز", "قمح", "شعير",
+    "ذهب", "فضة", "نحاس", "حديد", "رصاص", "زنك", "كوبالت", "نيكل",
+    "فيروز", "لافندر", "نيلي", "مرجان", "بيج", "كستنائي", "كاكي",
+]
+
+# حالة البحث وحالة المستخدمين
+user_status = {}        
+pending_users = set()   
+active_users = {}       
+banned_users = set()    
+
+# إعدادات الأدمن
+ADMIN_ID = 7622174475
+ADMIN_USERNAME = "@a88880"
+
+# بحث في يوتيوب - كما هو في كودك
+async def search_youtube_channels(session, query):
+    try:
+        encoded = quote(query)
+        url = f"https://www.youtube.com/results?search_query={encoded}&sp=EgIQAg%253D%253D"
+        async with session.get(url, timeout=10, headers={
+            "User-Agent": "Mozilla/5.0",
+            "Accept-Language": "ar,en-US;q=0.9,en;q=0.8",
+        }) as r:
+            text = await r.text()
+        match = re.search(r"var ytInitialData = (.*?);\s*</script>", text)
+        if not match:
+            return []
+        data = json.loads(match.group(1))
+        channels = []
+
+        def extract(obj):
+            if isinstance(obj, dict):
+                if "channelRenderer" in obj:
+                    title = obj["channelRenderer"]["title"].get("simpleText", "")
+                    channels.append(title)
+                for v in obj.values():
+                    extract(v)
+            elif isinstance(obj, list):
+                for v in obj:
+                    extract(v)
+        extract(data)
+        return channels
+    except:
+        return []
+
+# ===== تعديل guess_channels للسرعة =====
+async def guess_channels(two_letters, chat_id):
+    found = []
+    counter = 1
+    user_status[chat_id] = True
+    await client.send_message(chat_id, f"🚀 بدء البحث السريع عن قنوات تنتهي بـ: {two_letters}")
+
+    combinations = [(letter, p) for letter in arabic_letters for p in prefixes]
+    random.shuffle(combinations)
+
+    conn = aiohttp.TCPConnector(limit=100, ttl_dns_cache=300)
+    async with aiohttp.ClientSession(connector=conn) as session:
+        batch_size = 50
+        for i in range(0, len(combinations), batch_size):
+            if not user_status.get(chat_id, True):
+                await client.send_message(chat_id, "⏹ تم إيقاف البحث.")
+                return
+            batch = combinations[i:i + batch_size]
+            tasks = [search_youtube_channels(session, letter + prefix + two_letters) for letter, prefix in batch]
+            results = await asyncio.gather(*tasks, return_exceptions=True)
+
+            for channels in results:
+                if not channels or isinstance(channels, Exception):
+                    continue
+                for ch in channels:
+                    words = ch.split()
+                    for word in words:
+                        if two_letters == word[-2:]:
+                            if word not in found:
+                                found.append(word)
+                                message = f"{counter}-{word}/قناه"
+                                counter += 1
+                                await client.send_message(chat_id, message)
+                            break
+
+        if found:
+            final_message = "\n".join(f"{i}-{ch}/قناه" for i, ch in enumerate(found, start=1))
+            await client.send_message(chat_id, f"🎉 القائمة النهائية:\n{final_message[:4000]}")
+        else:
+            await client.send_message(chat_id, "❌ لم يتم العثور على أي قناة")
+
+# ===================== بقية الكود كما هو =====================
+# أزرار الأدمن الرئيسية
+admin_buttons = [
+    [Button.inline("عدد المستخدمين", b"count_users"), Button.inline("عدد المحضورين", b"count_banned")],
+    [Button.inline("تمديد مدة الاشتراك", b"extend_subscription")],
+    [Button.inline("عرض المستخدمين لإيقافهم", b"show_active_users")]
+]
+
+# بدء البوت مع رسالة ترحيب وأسعار اشتراك
+@client.on(events.NewMessage(pattern="/start"))
+async def start_handler(event):
+    user_id = event.sender_id
+    username = (await event.get_sender()).username or "مستخدم لا يملك يوزر"
+    now = int(time.time())
+
+    if user_id in banned_users:
+        await event.respond("⛔ تم منعك من استخدام البوت.")
+        return
+    if user_id in active_users and active_users[user_id] > now:
+        await event.respond("👋 أهلاً! أرسل حرفين للبحث.")
+        return
+
+    text = (
+        f"👋 أهلاً بك في بوت لغز الجواكر!\n"
+        "أسعار الاشتراك:\n"
+        "اليومي: 5\n"
+        "الأسبوعي: 10\n"
+        "الشهري: 15\n"
+        "الدائم: 25\n\n"
+        "⏳ الرجاء انتظار موافقة الأدمن للبدء."
+    )
+    buttons = [[Button.inline("طلب الاشتراك", f"subscribe:{user_id}:{username}")]]
+    await event.respond(text, buttons=buttons)
+
+# الأزرار عند كتابة "الاوامر" للأدمن فقط
+@client.on(events.NewMessage(pattern="^الاوامر$"))
+async def show_admin_buttons(event):
+    user_id = event.sender_id
+    if user_id != ADMIN_ID:
+        await event.respond("❌ أنت لست الأدمن ولا يمكنك رؤية الأزرار.")
+        return
+
+    await event.respond("📋 قائمة أوامر الأدمن:", buttons=admin_buttons)
+
+# التعامل مع أزرار التفاعلات
+@client.on(events.CallbackQuery)
+async def callback_handler(event):
+    data = event.data.decode("utf-8")
+    user_id = event.sender_id
+
+    if data.startswith("subscribe:"):
+        _, uid, uname = data.split(":", 2)
+        uid = int(uid)
+        if user_id != uid:
+            await event.answer("❌ هذا ليس طلبك", alert=True)
+            return
+        text = f"👤 طلب مستخدم للانضمام:\nالمستخدم: @{uname}\nID: {uid}\nاختر الإجراء:"
+        buttons = [
+            [Button.inline("✅ موافقة يوم", f"approve:{uid}:1d"),
+             Button.inline("✅ موافقة أسبوع", f"approve:{uid}:7d"),
+             Button.inline("✅ موافقة شهر", f"approve:{uid}:30d")],
+            [Button.inline("❌ رفض", f"reject:{uid}"),
+             Button.inline("⛔ منع", f"ban:{uid}")]
+        ]
+        await client.send_message(ADMIN_ID, text, buttons=buttons)
+        await event.answer("تم إرسال طلبك للأدمن بانتظار الموافقة")
+
+    elif user_id == ADMIN_ID:
+        if data.startswith("approve:"):
+            parts = data.split(":")
+            uid = int(parts[1])
+            duration = parts[2]
+            seconds = int(duration[:-1]) * 86400
+            active_users[uid] = int(time.time()) + seconds
+            pending_users.discard(uid)
+            banned_users.discard(uid)
+            await client.send_message(uid, f"✅ تمت الموافقة عليك لمدة {duration}. أرسل حرفين للبحث.")
+            await event.answer("تمت الموافقة ✅", alert=True)
+            await event.edit(f"تمت الموافقة على المستخدم لمدة {duration}.")
+
+        elif data.startswith("reject:"):
+            uid = int(data.split(":")[1])
+            pending_users.discard(uid)
+            active_users.pop(uid, None)
+            await client.send_message(uid, "❌ تم رفض طلبك لاستخدام البوت.")
+            await event.answer("تم الرفض ❌", alert=True)
+            await event.edit("تم رفض المستخدم.")
+
+        elif data.startswith("ban:"):
+            uid = int(data.split(":")[1])
+            active_users.pop(uid, None)
+            pending_users.discard(uid)
+            banned_users.add(uid)
+            await client.send_message(uid, "⛔ تم منعك من استخدام البوت.")
+            await event.answer("تم المنع ⛔", alert=True)
+            await event.edit("تم منع المستخدم.")
+
+        elif data == "count_users":
+            count = len(active_users)
+            await event.answer(f"عدد المستخدمين: {count}", alert=True)
+
+        elif data == "count_banned":
+            count = len(banned_users)
+            await event.answer(f"عدد المحضورين: {count}", alert=True)
+
+        elif data == "extend_subscription":
+            await event.answer("وظيفة تمديد الاشتراك قيد التطوير", alert=True)
+
+        elif data == "show_active_users":
+            if not active_users:
+                await event.answer("لا يوجد مستخدمين حالياً", alert=True)
+                return
+            buttons = []
+            for uid in list(active_users.keys()):
+                try:
+                    user = await client.get_entity(uid)
+                    username = f"@{user.username}" if user.username else user.first_name or f"ID {uid}"
+                except:
+                    username = f"ID {uid}"
+                buttons.append([Button.inline(f"إيقاف {username}", f"stopuser:{uid}")])
+            await event.edit("اختر مستخدم لإيقافه:", buttons=buttons)
+
+        elif data.startswith("stopuser:"):
+            uid = int(data.split(":")[1])
+            active_users.pop(uid, None)
+            user_status[uid] = False
+            await client.send_message(uid, "⏹ تم إيقافك من استخدام البوت بواسطة الأدمن.")
+            await event.answer("تم إيقاف المستخدم ⏹", alert=True)
+            await event.edit(f"تم إيقاف المستخدم {uid}.")
+
+# إيقاف البحث
+@client.on(events.NewMessage(pattern="/stop"))
+async def stop_handler(event):
+    user_status[event.chat_id] = False
+    await client.send_message(event.chat_id, "⏹ تم إيقاف البحث. أرسل حرفين للبحث من جديد.")
+
+# عرض المستخدمين الحاليين
+@client.on(events.NewMessage(pattern="/عدد المستخدمين"))
+async def list_users(event):
+    if event.sender_id != ADMIN_ID:
+        await event.respond("❌ أنت لست الادمن")
+        return
+    if not active_users:
+        await event.respond("لا يوجد مستخدمين حالياً.")
+        return
+    users_list = []
+    for uid in active_users.keys():
+        try:
+            user = await client.get_entity(uid)
+            username = f"@{user.username}" if user.username else f"مستخدم لا يملك يوزر"
+            users_list.append(f"{username} 🔗 tg://user?id={uid}")
+        except:
+            users_list.append(f"ID {uid} 🔗 tg://user?id={uid}")
+    await event.respond("المستخدمون الحاليون:\n" + "\n".join(users_list))
+
+# عرض المستخدمين مع زر إيقاف لكل مستخدم
+@client.on(events.NewMessage(pattern="/ايقاف"))
+async def stop_users_handler(event):
+    if event.sender_id != ADMIN_ID:
+        await event.respond("❌ أنت لست الادمن")
+        return
+    buttons = []
+    text_lines = []
+    for uid in active_users.keys():
+        try:
+            user = await client.get_entity(uid)
+            username = f"@{user.username}" if user.username else f"مستخدم لا يملك يوزر"
+            link = f"tg://user?id={uid}"
+            text_lines.append(f"{username} 🔗 {link}")
+            buttons.append([Button.inline(f"إيقاف {username}", data=f"stopuser:{uid}")])
+        except:
+            text_lines.append(f"ID {uid} 🔗 tg://user?id={uid}")
+            buttons.append([Button.inline(f"إيقاف {uid}", data=f"stopuser:{uid}")])
+    if buttons:
+        await event.respond("\n".join(text_lines), buttons=buttons)
+    else:
+        await event.respond("لا يوجد مستخدمين حاليًا.")
+
+# معالجة الرسائل العادية
+@client.on(events.NewMessage)
+async def message_handler(event):
+    user_id = event.sender_id
+    now = int(time.time())
+    if user_id not in active_users or active_users[user_id] < now:
+        return
+    text = event.raw_text.strip()
+    if len(text) == 2:
+        await guess_channels(text, event.chat_id)
+    elif not text.startswith("/"):
+        await event.respond("❌ رجاءً أدخل حرفين فقط.")
+
+print("🚀 البوت شغال ..")
+client.run_until_disconnected()
+
